@@ -10,7 +10,7 @@ permissions:
 env:
   RUN_WIN: "true"
   RUN_LINUX: "false"
-  PR_SHA: 7d7d875d0a31e0adb2698528586cd5b469f6c836
+  PR_SHA: 25eaf5941bd0c1b643d148587c29c6806cae2298
   # Full Flutter CI of master e71a2b0b3, the PR's base; the PR does not touch src/flutter_ffi.rs.
   BRIDGE_RUN: "50749322568"
   # Full Flutter CI of the PR head, for its deb.
