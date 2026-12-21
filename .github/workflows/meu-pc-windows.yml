@@ -172,6 +172,10 @@ jobs:
         working-directory: flutter
         run: flutter pub get --enforce-lockfile
 
+      - name: Conferir a tela antes da parte demorada
+        working-directory: flutter
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings lib/desktop lib/common/widgets/dialog.dart lib/main.dart
+
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@e97e2d8cc328f1b50210efc529dca0028893a2d9 # v1
         with:
@@ -293,10 +297,12 @@ jobs:
           sed -i '/dpiAware/d' res/manifest.xml
           pushd ./libs/portable
           pip3 install -r requirements.txt
-          python3 ./generate.py -f ../../rustdesk/ -o . -e ../../rustdesk/rustdesk.exe
+          # O nome do .exe define a pasta de extração; assim o app não divide a pasta com o RustDesk oficial.
+          mv ../../rustdesk/rustdesk.exe "../../rustdesk/meu pc.exe"
+          python3 ./generate.py -f ../../rustdesk/ -o . -e "../../rustdesk/meu pc.exe"
           popd
           mkdir -p ./SignOutput
-          mv ./target/release/rustdesk-portable-packer.exe ./SignOutput/rustdesk-${{ env.VERSION }}-${{ matrix.job.arch }}.exe
+          mv ./target/release/rustdesk-portable-packer.exe ./SignOutput/MeuPC.exe
 
       - name: Upload exe
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1

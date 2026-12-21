@@ -8,6 +8,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart' hide TabBarTheme;
 import 'package:flutter_hbb/common.dart';
 import 'package:flutter_hbb/consts.dart';
+import 'package:flutter_hbb/desktop/pages/meu_pc_page.dart';
 import 'package:flutter_hbb/desktop/pages/remote_page.dart';
 import 'package:flutter_hbb/desktop/pages/view_camera_page.dart';
 import 'package:flutter_hbb/main.dart';
@@ -527,14 +528,17 @@ class _DesktopTabState extends State<DesktopTab>
       Obx(() {
         if (stateGlobal.showTabBar.isTrue &&
             !(kUseCompatibleUiMode && isHideSingleItem())) {
-          final showBottomDivider = _showTabBarBottomDivider(tabType);
-          return SizedBox(
-            height: _kTabBarHeight,
+          final barraMeuPc = _isBarraMeuPc();
+          final showBottomDivider =
+              !barraMeuPc && _showTabBarBottomDivider(tabType);
+          final altura = barraMeuPc ? 36.0 : _kTabBarHeight;
+          return Container(
+            height: altura,
+            color: barraMeuPc ? kMeuPcParede : null,
             child: Column(
               children: [
                 SizedBox(
-                  height:
-                      showBottomDivider ? _kTabBarHeight - 1 : _kTabBarHeight,
+                  height: showBottomDivider ? altura - 1 : altura,
                   child: _buildBar(),
                 ),
                 if (showBottomDivider)
@@ -605,7 +609,14 @@ class _DesktopTabState extends State<DesktopTab>
             controller.tabType == DesktopTabType.install);
   }
 
+  /// Barra da tela inicial do Meu PC, enquanto só ela está aberta.
+  bool _isBarraMeuPc() =>
+      tabType == DesktopTabType.main &&
+      bind.isOutgoingOnly() &&
+      isHideSingleItem();
+
   Widget _buildBar() {
+    final barraMeuPc = _isBarraMeuPc();
     final isIncomingHomePage = bind.isIncomingOnly() && isInHomePage();
     return Row(
       children: [
@@ -648,15 +659,17 @@ class _DesktopTabState extends State<DesktopTab>
                       offstage: kUseCompatibleUiMode || isMacOS,
                       child: Row(children: [
                         Offstage(
-                          offstage: !showLogo,
+                          offstage: !showLogo || barraMeuPc,
                           child: loadIcon(16),
                         ),
                         Offstage(
-                            offstage: !showTitle,
-                            child: const Text(
-                              "RustDesk",
-                              style: TextStyle(fontSize: 13),
-                            ).marginOnly(left: 2))
+                            offstage: !showTitle && !barraMeuPc,
+                            child: Text(
+                              barraMeuPc
+                                  ? bind.mainGetAppNameSync()
+                                  : "RustDesk",
+                              style: const TextStyle(fontSize: 13),
+                            ).marginOnly(left: barraMeuPc ? 9 : 2))
                       ]).marginOnly(
                         left: 5,
                         right: 10,

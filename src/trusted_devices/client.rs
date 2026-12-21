@@ -25,9 +25,8 @@ impl Session {
         interface: &impl crate::client::Interface,
     ) -> LoginResponse {
         match self.response(&response).await {
-            Ok(supported) => {
-                interface.get_lch().write().unwrap().enable_trusted_devices = supported
-            }
+            // Meu PC: nunca oferece "confiar neste aparelho".
+            Ok(_) => interface.get_lch().write().unwrap().enable_trusted_devices = false,
             Err(error) => {
                 interface.get_lch().write().unwrap().enable_trusted_devices = false;
                 const ERROR_LOG_INTERVAL: std::time::Duration = std::time::Duration::from_secs(30);

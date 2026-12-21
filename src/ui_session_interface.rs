@@ -1407,11 +1407,12 @@ impl<T: InvokeUiSession> Session<T> {
         self.send(Data::Login((os_username, os_password, password, remember)));
     }
 
-    pub fn send2fa(&self, code: String, trust_this_device: bool) {
+    pub fn send2fa(&self, code: String, _trust_this_device: bool) {
         let mut msg_out = Message::new();
         msg_out.set_auth_2fa(Auth2FA {
             code,
-            trust_this_device,
+            // Meu PC: o código é pedido em toda conexão.
+            trust_this_device: false,
             ..Default::default()
         });
         self.send(Data::Message(msg_out));

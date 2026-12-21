@@ -1,0 +1,369 @@
+import 'dart:async';
+import 'dart:math';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_hbb/common.dart';
+import 'package:flutter_hbb/consts.dart';
+import 'package:flutter_hbb/desktop/pages/desktop_tab_page.dart';
+import 'package:flutter_hbb/models/platform_model.dart';
+import 'package:flutter_hbb/models/state_model.dart';
+import 'package:get/get.dart';
+import 'package:url_launcher/url_launcher.dart';
+import 'package:window_manager/window_manager.dart';
+
+/// Cor da parede. A barra da janela usa a mesma cor.
+const kMeuPcParede = Color(0xFF12262B);
+
+const _kFaixa = Color(0xFF0E1719);
+const _kClaro = Color(0xFFF2F0EA);
+const _kOpcaoId = 'meu-pc-id';
+const _kCodigoFonte = 'https://github.com/oCesaum/rustdesk/tree/meu-pc';
+
+enum _Estado { semId, verificando, ligado, semResposta, semConexao }
+
+/// Tela inicial do Meu PC: um único computador, conectado em 1 clique.
+class MeuPcPage extends StatefulWidget {
+  const MeuPcPage({Key? key}) : super(key: key);
+
+  @override
+  State<MeuPcPage> createState() => _MeuPcPageState();
+}
+
+class _MeuPcPageState extends State<MeuPcPage> with WindowListener {
+  static const _evento = 'callback_query_onlines';
+  static const _ouvinte = 'MeuPcPage';
+  static const _intervalo = Duration(seconds: 10);
+  // O estado perde a validade se o servidor não responder por 3 consultas.
+  static const _validade = Duration(seconds: 30);
+
+  String _id = '';
+  _Estado _estado = _Estado.semId;
+  Timer? _timer;
+  DateTime _ultimaResposta = DateTime.now();
+  bool _minimizada = false;
+
+  @override
+  void initState() {
+    super.initState();
+    windowManager.addListener(this);
+    platformFFI.registerEventHandler(_evento, _ouvinte, _aoResponder);
+    _id = bind.mainGetLocalOption(key: _kOpcaoId);
+    if (_id.isNotEmpty) _estado = _Estado.verificando;
+    _consultar();
+    _timer = Timer.periodic(_intervalo, (_) => _consultar());
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    platformFFI.unregisterEventHandler(_evento, _ouvinte);
+    windowManager.removeListener(this);
+    super.dispose();
+  }
+
+  void _consultar() {
+    if (_id.isEmpty) return;
+    if (_estado != _Estado.semConexao &&
+        DateTime.now().difference(_ultimaResposta) > _validade) {
+      setState(() => _estado = _Estado.semConexao);
+    }
+    bind.queryOnlines(ids: [_id]);
+  }
+
+  Future<void> _aoResponder(Map<String, dynamic> evt) async {
+    if (!mounted) return;
+    bool contem(dynamic ids) => ids is String && ids.split(',').contains(_id);
+    final _Estado novo;
+    if (contem(evt['onlines'])) {
+      novo = _Estado.ligado;
+    } else if (contem(evt['offlines'])) {
+      novo = _Estado.semResposta;
+    } else {
+      return;
+    }
+    _ultimaResposta = DateTime.now();
+    if (novo != _estado) setState(() => _estado = novo);
+  }
+
+  void _salvarId(String id) {
+    bind.mainSetLocalOption(key: _kOpcaoId, value: id);
+    setState(() {
+      _id = id;
+      _estado = _Estado.verificando;
+      _ultimaResposta = DateTime.now();
+    });
+    _consultar();
+  }
+
+  void _abrirConfiguracoes() {
+    final controller = TextEditingController(text: _id);
+    String? erro;
+    gFFI.dialogManager.show((setState, close, context) {
+      void salvar() {
+        final id = controller.text.replaceAll(' ', '');
+        if (!RegExp(r'^[A-Za-z0-9_-]{6,}$').hasMatch(id)) {
+          setState(() => erro = 'Digite o ID que aparece no RustDesk do seu PC.');
+          return;
+        }
+        close();
+        _salvarId(id);
+      }
+
+      return CustomAlertDialog(
+        title: const Text('Configurações'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            TextField(
+              controller: controller,
+              autofocus: true,
+              decoration:
+                  InputDecoration(labelText: 'ID do seu PC', errorText: erro),
+            ),
+            const SizedBox(height: 16),
+            TextButton(
+              onPressed: () {
+                close();
+                DesktopTabPage.onAddSetting();
+              },
+              child: const Text('Configurações avançadas'),
+            ),
+            const SizedBox(height: 16),
+            const Text(
+              'O Meu PC é uma versão modificada do RustDesk, com licença AGPL-3.0.',
+              style: TextStyle(fontSize: 13),
+            ),
+            TextButton(
+              onPressed: () => launchUrl(Uri.parse(_kCodigoFonte)),
+              child: const Text('Ver o código-fonte'),
+            ),
+          ],
+        ),
+        actions: [
+          dialogButton('Cancel', onPressed: close, isOutline: true),
+          dialogButton('OK', onPressed: salvar),
+        ],
+        onSubmit: salvar,
+        onCancel: close,
+      );
+    });
+  }
+
+  String get _textoEstado {
+    switch (_estado) {
+      case _Estado.semId:
+        return 'Informe o seu PC';
+      case _Estado.verificando:
+        return 'Verificando';
+      case _Estado.ligado:
+        return 'PC ligado';
+      case _Estado.semResposta:
+        return 'PC sem resposta';
+      case _Estado.semConexao:
+        return 'Sem conexão';
+    }
+  }
+
+  ButtonStyle _estilo(
+      {required Color texto, Color? fundo, required double tamanho}) {
+    return ButtonStyle(
+      foregroundColor: MaterialStatePropertyAll(texto),
+      backgroundColor: MaterialStatePropertyAll(fundo ?? Colors.transparent),
+      overlayColor: MaterialStatePropertyAll(texto.withOpacity(0.10)),
+      elevation: const MaterialStatePropertyAll(0),
+      minimumSize: const MaterialStatePropertyAll(Size(0, 50)),
+      padding: MaterialStatePropertyAll(
+          EdgeInsets.symmetric(horizontal: fundo == null ? 14 : 28)),
+      shape: MaterialStatePropertyAll(
+          RoundedRectangleBorder(borderRadius: BorderRadius.circular(4))),
+      side: MaterialStateProperty.resolveWith((estados) =>
+          estados.contains(MaterialState.focused)
+              ? const BorderSide(color: Color(0xFFD9A860), width: 2)
+              : BorderSide.none),
+      textStyle: MaterialStatePropertyAll(TextStyle(
+          fontSize: tamanho,
+          fontWeight: fundo == null ? FontWeight.w400 : FontWeight.w600)),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final semId = _estado == _Estado.semId;
+    return LayoutBuilder(builder: (context, limites) {
+      final escala = _escala(limites.biggest);
+      return Stack(children: [
+        Positioned.fill(
+          child: CustomPaint(painter: _Mesa(_estado == _Estado.ligado)),
+        ),
+        Positioned(
+          left: 36,
+          right: 36,
+          bottom: 116,
+          child: Semantics(
+            liveRegion: true,
+            child: Text(
+              _textoEstado,
+              maxLines: 1,
+              style: TextStyle(
+                fontSize: min(60 * escala, 84.0),
+                height: 1.33,
+                fontWeight: FontWeight.w300,
+                letterSpacing: -1,
+                color: _kClaro,
+              ),
+            ),
+          ),
+        ),
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: 0,
+          height: 92,
+          child: Container(
+            color: _kFaixa,
+            padding: const EdgeInsets.only(left: 36, right: 22),
+            child: Row(children: [
+              TextButton(
+                style: _estilo(texto: _kFaixa, fundo: _kClaro, tamanho: 17),
+                onPressed:
+                    semId ? _abrirConfiguracoes : () => connect(context, _id),
+                child:
+                    Text(semId ? 'Informar ID do PC' : 'Conectar ao meu PC'),
+              ),
+              if (!semId)
+                TextButton(
+                  style: _estilo(texto: _kClaro, tamanho: 16),
+                  onPressed: () => connect(context, _id, isFileTransfer: true),
+                  child: const Text('Enviar arquivos'),
+                ).marginOnly(left: 16),
+              const Spacer(),
+              if (!semId)
+                TextButton(
+                  style: _estilo(texto: const Color(0xFFA9B4B4), tamanho: 14),
+                  onPressed: _abrirConfiguracoes,
+                  child: const Text('Configurações'),
+                ),
+            ]),
+          ),
+        ),
+      ]);
+    });
+  }
+
+  // Comportamento da janela que a tela original do RustDesk tratava.
+
+  @override
+  void onWindowEvent(String eventName) {
+    super.onWindowEvent(eventName);
+    if (eventName == 'minimize') {
+      _minimizada = true;
+    } else if (eventName == 'maximize' || eventName == 'restore') {
+      // O Windows não redesenha a janela enquanto ela está minimizada.
+      if (_minimizada && isWindows) Get.forceAppUpdate();
+      _minimizada = false;
+    }
+  }
+
+  @override
+  void onWindowEnterFullScreen() {
+    stateGlobal.resizeEdgeSize.value = 0;
+  }
+
+  @override
+  void onWindowLeaveFullScreen() {
+    stateGlobal.resizeEdgeSize.value = stateGlobal.isMaximized.isTrue
+        ? kMaximizeEdgeSize
+        : windowResizeEdgeSize;
+  }
+
+  @override
+  void onWindowClose() {
+    super.onWindowClose();
+    bind.mainOnMainWindowClose();
+  }
+}
+
+/// O desenho aprovado tem 960 x 504 abaixo da barra da janela.
+double _escala(Size tamanho) => min(tamanho.width / 960, tamanho.height / 504);
+
+/// Mesa com o computador. O monitor só acende quando o PC está ligado.
+class _Mesa extends CustomPainter {
+  final bool ligado;
+
+  const _Mesa(this.ligado);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final e = _escala(size);
+    final chao = size.height - 188 * e;
+
+    void retangulo(double x, double y, double l, double a, int cor) =>
+        canvas.drawRect(
+            Rect.fromLTWH(x, y, l, a), Paint()..color = Color(cor));
+    void poligono(List<double> p, int cor) {
+      final pontos = [
+        for (var i = 0; i < p.length; i += 2) Offset(p[i], p[i + 1])
+      ];
+      canvas.drawPath(
+          Path()..addPolygon(pontos, true), Paint()..color = Color(cor));
+    }
+
+    canvas.drawRect(Offset.zero & size, Paint()..color = kMeuPcParede);
+    canvas.drawRect(Rect.fromLTRB(0, chao, size.width, size.height),
+        Paint()..color = const Color(0xFF0C191C));
+
+    // Janela da parede, presa à esquerda. As coordenadas são as do desenho,
+    // que conta 36 px de barra da janela no alto.
+    canvas.save();
+    canvas.translate(0, size.height - 540 * e);
+    canvas.scale(e);
+    retangulo(92, 66, 170, 170, 0xFF0B181C);
+    retangulo(100, 74, 73, 154, 0xFF234448);
+    retangulo(181, 74, 73, 154, 0xFF234448);
+    poligono([
+      100, 176, 122, 176, 122, 146, 148, 146, 148, 190, 173, 190, 173, 228, //
+      100, 228
+    ], 0xFF142C31);
+    poligono([
+      181, 190, 199, 190, 199, 150, 227, 150, 227, 176, 254, 176, 254, 228, //
+      181, 228
+    ], 0xFF142C31);
+    retangulo(130, 156, 6, 8, 0xFFD9A860);
+    retangulo(208, 160, 6, 8, 0xFFD9A860);
+    canvas.restore();
+
+    // Computador, preso à direita.
+    canvas.save();
+    canvas.translate(size.width - 960 * e, size.height - 540 * e);
+    canvas.scale(e);
+    if (ligado) {
+      poligono([462, 352, 798, 352, 880, 448, 380, 448], 0xFF1D3B3E);
+    }
+    canvas.drawRRect(
+        RRect.fromRectAndRadius(const Rect.fromLTWH(450, 96, 360, 212),
+            const Radius.circular(3)),
+        Paint()..color = const Color(0xFF060C0E));
+    if (ligado) {
+      retangulo(457, 103, 346, 198, 0xFF7FB0AE);
+      retangulo(457, 103, 346, 27, 0xFF6A9C9B);
+      retangulo(480, 150, 176, 126, 0xFFDCE8E2);
+      retangulo(676, 150, 104, 80, 0xFFA9CBC6);
+    } else {
+      retangulo(457, 103, 346, 198, 0xFF0E1D21);
+    }
+    retangulo(606, 308, 48, 38, 0xFF060C0E);
+    retangulo(556, 346, 148, 8, 0xFF060C0E);
+    poligono([514, 384, 734, 384, 746, 412, 502, 412], 0xFF070E10);
+    poligono([520, 388, 729, 388, 731, 393, 518, 393], 0xFF274448);
+    poligono([516, 396, 733, 396, 735, 401, 514, 401], 0xFF274448);
+    poligono([512, 404, 737, 404, 738, 408, 510, 408], 0xFF274448);
+    canvas.drawOval(
+        Rect.fromCenter(center: const Offset(790, 400), width: 30, height: 20),
+        Paint()..color = const Color(0xFF070E10));
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_Mesa antiga) => antiga.ligado != ligado;
+}

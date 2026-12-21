@@ -2515,7 +2515,31 @@ pub fn rustdesk_interval(i: Interval) -> ThrottledInterval {
     ThrottledInterval::new(i)
 }
 
+/// Regras fixas do Meu PC: app só de saída (ninguém controla este computador), sem
+/// conta, sem instalação e sem a opção de gravar a senha do Windows remoto.
+fn apply_meu_pc_settings() {
+    *config::APP_NAME.write().unwrap() = "Meu PC".to_owned();
+    let mut hard = config::HARD_SETTINGS.write().unwrap();
+    for (k, v) in [
+        ("conn-type", "outgoing"),
+        ("disable-installation", "Y"),
+        ("disable-account", "Y"),
+        ("disable-ab", "Y"),
+    ] {
+        hard.insert(k.to_owned(), v.to_owned());
+    }
+    config::BUILTIN_SETTINGS
+        .write()
+        .unwrap()
+        .insert("hide-toolbar-os-password".to_owned(), "Y".to_owned());
+    config::OVERWRITE_LOCAL_SETTINGS
+        .write()
+        .unwrap()
+        .insert("theme".to_owned(), "dark".to_owned());
+}
+
 pub fn load_custom_client() {
+    apply_meu_pc_settings();
     #[cfg(debug_assertions)]
     if let Ok(data) = std::fs::read_to_string("./custom.txt") {
         read_custom_client(data.trim());

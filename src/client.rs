@@ -2960,8 +2960,10 @@ impl LoginConfigHandler {
         if !login_method.is_empty() && !self.set_login_method(login_method) {
             log::warn!("Failed to initialize login method: {}", login_method);
         }
-        let config = self.load_config();
-        self.remember = !config.password.is_empty();
+        let mut config = self.load_config();
+        // Meu PC: a senha nunca fica gravada neste computador.
+        config.password = Default::default();
+        self.remember = false;
         self.config = config;
 
         let conn_token = conn_token
@@ -4869,7 +4871,7 @@ pub async fn handle_login_from_ui(
     os_username: String,
     os_password: String,
     password: String,
-    remember: bool,
+    _remember: bool,
     trust: &mut crate::trusted_devices::client::Session,
     peer: &mut Stream,
 ) -> ResultType<()> {
@@ -4888,7 +4890,8 @@ pub async fn handle_login_from_ui(
         hasher.update(password);
         hasher.update(&lc.read().unwrap().hash.salt);
         let res = hasher.finalize();
-        lc.write().unwrap().remember = remember;
+        // Meu PC: ignora o pedido de lembrar a senha.
+        lc.write().unwrap().remember = false;
         res[..].into()
     };
     lc.write().unwrap().password = hash_password.clone();
