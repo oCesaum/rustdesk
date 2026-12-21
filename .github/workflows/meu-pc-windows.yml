@@ -3,7 +3,7 @@ name: Meu PC (Windows x64)
 
 on:
   push:
-    branches: [meu-pc]
+    branches: [meu-pc, base-1.5.5]
     paths-ignore: ["docs/**", "**.md"]
   workflow_dispatch:
 
@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: meu-pc-windows
+  group: meu-pc-windows-${{ github.ref }}
   cancel-in-progress: true
 
 env:
@@ -122,6 +122,15 @@ jobs:
         uses: KyleMayes/install-llvm-action@ebc0426251bc40c7cd31162802432c68818ab8f0 # v2.0.9
         with:
           version: ${{ env.LLVM_VERSION }}
+
+      # Correção oficial posterior à 1.5.5: a máquina do GitHub deixou de trazer o unzip.
+      - name: Ensure unzip is available for Flutter
+        shell: bash
+        run: |
+          if ! command -v unzip >/dev/null; then
+            choco install unzip --yes --no-progress
+            echo "C:/ProgramData/chocolatey/bin" >> "$GITHUB_PATH"
+          fi
 
       - name: Install flutter
         id: flutter
