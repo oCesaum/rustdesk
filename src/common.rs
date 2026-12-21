@@ -2528,10 +2528,13 @@ fn apply_meu_pc_settings() {
     ] {
         hard.insert(k.to_owned(), v.to_owned());
     }
-    config::BUILTIN_SETTINGS
-        .write()
-        .unwrap()
-        .insert("hide-toolbar-os-password".to_owned(), "Y".to_owned());
+    let mut builtin = config::BUILTIN_SETTINGS.write().unwrap();
+    for k in [
+        keys::OPTION_HIDE_TOOLBAR_OS_PASSWORD,
+        keys::OPTION_HIDE_TOOLBAR_SWITCH_SIDES,
+    ] {
+        builtin.insert(k.to_owned(), "Y".to_owned());
+    }
     config::OVERWRITE_LOCAL_SETTINGS
         .write()
         .unwrap()

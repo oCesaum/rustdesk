@@ -5400,18 +5400,15 @@ pub mod peer_online {
 
         let mut socket = match create_online_stream().await {
             Ok(s) => s,
-            Err(e) => {
-                log::debug!("Failed to create peers online stream, {e}");
-                return Ok((vec![], ids.clone()));
-            }
+            // Meu PC: falha de rede deste computador não significa que o PC está desligado.
+            Err(e) => bail!("Failed to create peers online stream, {e}"),
         };
         // TODO: Use long connections to avoid socket creation
         // If we use a Arc<Mutex<Option<FramedStream>>> to hold and reuse the previous socket,
         // we may face the following error:
         // An established connection was aborted by the software in your host machine. (os error 10053)
         if let Err(e) = socket.send(&msg_out).await {
-            log::debug!("Failed to send peers online states query, {e}");
-            return Ok((vec![], ids.clone()));
+            bail!("Failed to send peers online states query, {e}");
         }
         // Retry for 2 times to get the online response
         for _ in 0..2 {

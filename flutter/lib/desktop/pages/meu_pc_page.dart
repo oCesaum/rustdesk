@@ -33,8 +33,8 @@ class _MeuPcPageState extends State<MeuPcPage> with WindowListener {
   static const _evento = 'callback_query_onlines';
   static const _ouvinte = 'MeuPcPage';
   static const _intervalo = Duration(seconds: 10);
-  // O estado perde a validade se o servidor não responder por 3 consultas.
-  static const _validade = Duration(seconds: 30);
+  // Sem resposta do servidor por 2 consultas, a 3ª já mostra "Sem conexão".
+  static const _validade = Duration(seconds: 25);
 
   String _id = '';
   _Estado _estado = _Estado.semId;

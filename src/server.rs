@@ -735,7 +735,10 @@ pub async fn start_server(is_server: bool, no_server: bool) {
         wait_initial_config_sync().await;
         allow_err!(crate::trusted_devices::initialize());
         #[cfg(target_os = "windows")]
-        crate::platform::try_kill_broker();
+        // Meu PC: só saída não usa o broker; encerrá-lo afetaria um RustDesk oficial aberto.
+        if !hbb_common::config::is_outgoing_only() {
+            crate::platform::try_kill_broker();
+        }
         #[cfg(feature = "hwcodec")]
         scrap::hwcodec::start_check_process();
         crate::RendezvousMediator::start_all().await;
