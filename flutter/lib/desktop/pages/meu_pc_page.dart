@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
@@ -50,6 +51,8 @@ class _MeuPcPageState extends State<MeuPcPage> with WindowListener {
   String _id = '';
   // ID do RustDesk oficial instalado neste computador, se houver.
   String _idLocal = '';
+  // Vazio: usa o servidor público, que pede a entrada com uma conta.
+  String _servidor = '';
   _Estado _estado = _Estado.semId;
   Timer? _timer;
   StreamSubscription? _conta;
@@ -62,6 +65,10 @@ class _MeuPcPageState extends State<MeuPcPage> with WindowListener {
     windowManager.addListener(this);
     platformFFI.registerEventHandler(_evento, _ouvinte, _aoResponder);
     _id = bind.mainGetLocalOption(key: _kOpcaoId);
+    final servidor = ServerConfig.fromOptions(
+            jsonDecode(bind.mainGetOptionsSync()) as Map<String, dynamic>)
+        .encode();
+    if (_lerServidor(servidor) != null) _servidor = servidor;
     _estado = _estadoInicial;
     // O nome fica vazio quando ninguém entrou ou quando a entrada venceu.
     _conta = gFFI.userModel.userName.listen((_) => _recomecar());
@@ -94,7 +101,7 @@ class _MeuPcPageState extends State<MeuPcPage> with WindowListener {
 
   _Estado get _estadoInicial => _id.isEmpty
       ? _Estado.semId
-      : gFFI.userModel.isLogin
+      : _servidor.isNotEmpty || gFFI.userModel.isLogin
           ? _Estado.verificando
           : _Estado.semConta;
 
@@ -131,29 +138,50 @@ class _MeuPcPageState extends State<MeuPcPage> with WindowListener {
     _consultar();
   }
 
-  void _salvarId(String id) {
-    bind.mainSetLocalOption(key: _kOpcaoId, value: id);
+  /// Lê o código que o RustDesk do PC exporta. Devolve null se faltar o
+  /// endereço ou se a chave não tiver 32 bytes: sem a chave certa, a conexão
+  /// não fica criptografada.
+  ServerConfig? _lerServidor(String codigo) {
+    try {
+      final config = ServerConfig.decode(codigo);
+      if (config.idServer.trim().isEmpty) return null;
+      return base64Decode(config.key.trim()).length == 32 ? config : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _salvar(String id, ServerConfig? servidor) async {
+    await bind.mainSetLocalOption(key: _kOpcaoId, value: id);
+    await setServerConfig(null, null, servidor ?? ServerConfig());
     _id = id;
+    _servidor = servidor?.encode() ?? '';
     _recomecar();
   }
 
   void _abrirConfiguracoes() {
     final controller = TextEditingController(text: _id);
+    final controllerServidor = TextEditingController(text: _servidor);
     String? erro;
+    String? erroServidor;
     gFFI.dialogManager.show((setState, close, context) {
       void salvar() {
         final id = controller.text.replaceAll(' ', '');
-        if (!_formatoId.hasMatch(id)) {
-          setState(() => erro = 'Digite o ID que aparece no RustDesk do seu PC.');
-          return;
-        }
-        if (id == _idLocal) {
-          setState(() =>
-              erro = 'Este é o ID deste computador. Digite o ID do outro.');
-          return;
-        }
+        final codigo = controllerServidor.text.trim();
+        final servidor = _lerServidor(codigo);
+        setState(() {
+          erro = !_formatoId.hasMatch(id)
+              ? 'Digite o ID que aparece no RustDesk do seu PC.'
+              : id == _idLocal
+                  ? 'Este é o ID deste computador. Digite o ID do outro.'
+                  : null;
+          erroServidor = codigo.isEmpty || servidor != null
+              ? null
+              : 'Este código não é válido. Copie o código de novo no seu PC.';
+        });
+        if (erro != null || erroServidor != null) return;
         close();
-        _salvarId(id);
+        _salvar(id, servidor);
       }
 
       return CustomAlertDialog(
@@ -170,6 +198,18 @@ class _MeuPcPageState extends State<MeuPcPage> with WindowListener {
               autofocus: true,
               decoration:
                   InputDecoration(labelText: 'ID do seu PC', errorText: erro),
+            ),
+            const SizedBox(height: 16),
+            TextField(
+              controller: controllerServidor,
+              decoration: InputDecoration(
+                labelText: 'Código do servidor (opcional)',
+                helperText: 'Deixe vazio para usar o servidor público, com a '
+                    'sua conta Google.',
+                helperMaxLines: 2,
+                errorText: erroServidor,
+                errorMaxLines: 2,
+              ),
             ),
             const SizedBox(height: 16),
             TextButton(
