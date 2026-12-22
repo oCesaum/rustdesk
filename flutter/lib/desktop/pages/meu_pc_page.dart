@@ -1,11 +1,11 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_hbb/common.dart';
 import 'package:flutter_hbb/common/formatter/id_formatter.dart';
+import 'package:flutter_hbb/common/widgets/login.dart';
 import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/desktop/pages/desktop_tab_page.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
@@ -24,7 +24,7 @@ const _kCodigoFonte = 'https://github.com/oCesaum/rustdesk/tree/meu-pc';
 
 enum _Estado {
   semId,
-  semServidor,
+  semConta,
   verificando,
   ligado,
   semResposta,
@@ -48,12 +48,11 @@ class _MeuPcPageState extends State<MeuPcPage> with WindowListener {
   static const _validade = Duration(seconds: 25);
 
   String _id = '';
-  // O código não vem no programa: o repositório é público.
-  String _servidor = '';
   // ID do RustDesk oficial instalado neste computador, se houver.
   String _idLocal = '';
   _Estado _estado = _Estado.semId;
   Timer? _timer;
+  StreamSubscription? _conta;
   DateTime _ultimaResposta = DateTime.now();
   bool _minimizada = false;
 
@@ -63,11 +62,9 @@ class _MeuPcPageState extends State<MeuPcPage> with WindowListener {
     windowManager.addListener(this);
     platformFFI.registerEventHandler(_evento, _ouvinte, _aoResponder);
     _id = bind.mainGetLocalOption(key: _kOpcaoId);
-    final servidor = ServerConfig.fromOptions(
-            jsonDecode(bind.mainGetOptionsSync()) as Map<String, dynamic>)
-        .encode();
-    if (_lerServidor(servidor) != null) _servidor = servidor;
     _estado = _estadoInicial;
+    // O nome fica vazio quando ninguém entrou ou quando a entrada venceu.
+    _conta = gFFI.userModel.userName.listen((_) => _recomecar());
     _lerIdLocal();
     _consultar();
     _timer = Timer.periodic(_intervalo, (_) => _consultar());
@@ -76,6 +73,7 @@ class _MeuPcPageState extends State<MeuPcPage> with WindowListener {
   @override
   void dispose() {
     _timer?.cancel();
+    _conta?.cancel();
     platformFFI.unregisterEventHandler(_evento, _ouvinte);
     windowManager.removeListener(this);
     super.dispose();
@@ -96,9 +94,9 @@ class _MeuPcPageState extends State<MeuPcPage> with WindowListener {
 
   _Estado get _estadoInicial => _id.isEmpty
       ? _Estado.semId
-      : _servidor.isEmpty
-          ? _Estado.semServidor
-          : _Estado.verificando;
+      : gFFI.userModel.isLogin
+          ? _Estado.verificando
+          : _Estado.semConta;
 
   void _consultar() {
     if (_estadoInicial != _Estado.verificando) return;
@@ -124,56 +122,38 @@ class _MeuPcPageState extends State<MeuPcPage> with WindowListener {
     if (novo != _estado) setState(() => _estado = novo);
   }
 
-  /// Lê o código que o RustDesk do PC exporta. Devolve null se faltar o
-  /// endereço ou se a chave não tiver 32 bytes: sem a chave certa, a conexão
-  /// não fica criptografada.
-  ServerConfig? _lerServidor(String codigo) {
-    try {
-      final config = ServerConfig.decode(codigo);
-      if (config.idServer.trim().isEmpty) return null;
-      return base64Decode(config.key.trim()).length == 32 ? config : null;
-    } catch (_) {
-      return null;
-    }
-  }
-
-  Future<void> _salvar(String id, ServerConfig servidor) async {
-    await bind.mainSetLocalOption(key: _kOpcaoId, value: id);
-    await setServerConfig(null, null, servidor);
+  void _recomecar() {
     if (!mounted) return;
     setState(() {
-      _id = id;
-      _servidor = servidor.encode();
-      _estado = _Estado.verificando;
+      _estado = _estadoInicial;
       _ultimaResposta = DateTime.now();
     });
     _consultar();
   }
 
+  void _salvarId(String id) {
+    bind.mainSetLocalOption(key: _kOpcaoId, value: id);
+    _id = id;
+    _recomecar();
+  }
+
   void _abrirConfiguracoes() {
     final controller = TextEditingController(text: _id);
-    final controllerServidor = TextEditingController(text: _servidor);
     String? erro;
-    String? erroServidor;
     gFFI.dialogManager.show((setState, close, context) {
       void salvar() {
         final id = controller.text.replaceAll(' ', '');
-        final servidor = _lerServidor(controllerServidor.text.trim());
-        setState(() {
-          erro = !_formatoId.hasMatch(id)
-              ? 'Digite o ID que aparece no RustDesk do seu PC.'
-              : id == _idLocal
-                  ? 'Este é o ID deste computador. Digite o ID do outro.'
-                  : null;
-          erroServidor = servidor != null
-              ? null
-              : controllerServidor.text.trim().isEmpty
-                  ? 'Cole o código do servidor.'
-                  : 'Este código não é válido. Copie o código de novo no seu PC.';
-        });
-        if (erro != null || servidor == null) return;
+        if (!_formatoId.hasMatch(id)) {
+          setState(() => erro = 'Digite o ID que aparece no RustDesk do seu PC.');
+          return;
+        }
+        if (id == _idLocal) {
+          setState(() =>
+              erro = 'Este é o ID deste computador. Digite o ID do outro.');
+          return;
+        }
         close();
-        _salvar(id, servidor);
+        _salvarId(id);
       }
 
       return CustomAlertDialog(
@@ -190,18 +170,6 @@ class _MeuPcPageState extends State<MeuPcPage> with WindowListener {
               autofocus: true,
               decoration:
                   InputDecoration(labelText: 'ID do seu PC', errorText: erro),
-            ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: controllerServidor,
-              decoration: InputDecoration(
-                labelText: 'Código do servidor',
-                helperText: 'No RustDesk do seu PC: Configurações > Rede > '
-                    'Servidor ID/Relay > Exportar.',
-                helperMaxLines: 2,
-                errorText: erroServidor,
-                errorMaxLines: 2,
-              ),
             ),
             const SizedBox(height: 16),
             TextButton(
@@ -240,8 +208,8 @@ class _MeuPcPageState extends State<MeuPcPage> with WindowListener {
     switch (_estado) {
       case _Estado.semId:
         return 'Informe o seu PC';
-      case _Estado.semServidor:
-        return 'Falta o servidor';
+      case _Estado.semConta:
+        return 'Entre na sua conta';
       case _Estado.verificando:
         return 'Verificando';
       case _Estado.ligado:
@@ -283,8 +251,8 @@ class _MeuPcPageState extends State<MeuPcPage> with WindowListener {
 
   @override
   Widget build(BuildContext context) {
-    final incompleto =
-        _estado == _Estado.semId || _estado == _Estado.semServidor;
+    final semId = _estado == _Estado.semId;
+    final semConta = _estado == _Estado.semConta;
     return LayoutBuilder(builder: (context, limites) {
       final escala = _escala(limites.biggest);
       return Stack(children: [
@@ -321,28 +289,30 @@ class _MeuPcPageState extends State<MeuPcPage> with WindowListener {
             child: Row(children: [
               TextButton(
                 style: _estilo(texto: _kFaixa, fundo: _kClaro, tamanho: 17),
-                onPressed: incompleto
+                onPressed: semId
                     ? _abrirConfiguracoes
-                    : () => connect(context, _id),
-                child: Text(_estado == _Estado.semId
+                    : semConta
+                        ? loginDialog
+                        : () => connect(context, _id),
+                child: Text(semId
                     ? 'Informar ID do PC'
-                    : _estado == _Estado.semServidor
-                        ? 'Informar servidor'
+                    : semConta
+                        ? 'Entrar com o Google'
                         : 'Conectar ao meu PC'),
               ),
-              if (!incompleto)
+              if (!semId && !semConta)
                 TextButton(
                   style: _estilo(texto: _kClaro, tamanho: 16),
                   onPressed: () => connect(context, _id, isFileTransfer: true),
                   child: const Text('Enviar arquivos'),
                 ).marginOnly(left: 16),
               const Spacer(),
-              if (incompleto && _idLocal.isNotEmpty)
+              if (semId && _idLocal.isNotEmpty)
                 SelectableText(
                   _textoIdLocal,
                   style: const TextStyle(fontSize: 16, color: _kClaro),
                 ).marginOnly(right: 14),
-              if (!incompleto)
+              if (!semId)
                 TextButton(
                   style: _estilo(texto: const Color(0xFFA9B4B4), tamanho: 14),
                   onPressed: _abrirConfiguracoes,
