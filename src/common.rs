@@ -2532,6 +2532,8 @@ fn apply_meu_pc_settings() {
     for k in [
         keys::OPTION_HIDE_TOOLBAR_OS_PASSWORD,
         keys::OPTION_HIDE_TOOLBAR_SWITCH_SIDES,
+        // O servidor é informado só na tela inicial.
+        keys::OPTION_HIDE_SERVER_SETTINGS,
     ] {
         builtin.insert(k.to_owned(), "Y".to_owned());
     }

@@ -152,7 +152,8 @@ void runMainApp(bool startService) async {
   // Set window option.
   WindowOptions windowOptions = getHiddenTitleBarWindowOptions(
       isMainWindow: true,
-      size: bind.isOutgoingOnly() ? const Size(960, 540) : null,
+      // Meu PC: 960 x 540 visíveis mais as bordas invisíveis do Windows.
+      size: bind.isOutgoingOnly() ? const Size(976, 548) : null,
       alwaysOnTop: alwaysOnTop);
   windowManager.waitUntilReadyToShow(windowOptions, () async {
     if (bind.isOutgoingOnly()) {
