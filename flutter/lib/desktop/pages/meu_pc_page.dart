@@ -178,6 +178,7 @@ class _MeuPcPageState extends State<MeuPcPage> with WindowListener {
 
       return CustomAlertDialog(
         title: const Text('Configurações'),
+        contentBoxConstraints: const BoxConstraints.tightFor(width: 440),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -264,6 +265,7 @@ class _MeuPcPageState extends State<MeuPcPage> with WindowListener {
       backgroundColor: MaterialStatePropertyAll(fundo ?? Colors.transparent),
       overlayColor: MaterialStatePropertyAll(texto.withOpacity(0.10)),
       elevation: const MaterialStatePropertyAll(0),
+      visualDensity: VisualDensity.standard,
       minimumSize: const MaterialStatePropertyAll(Size(0, 50)),
       padding: MaterialStatePropertyAll(
           EdgeInsets.symmetric(horizontal: fundo == null ? 14 : 28)),
