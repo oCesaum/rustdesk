@@ -2880,7 +2880,10 @@ impl Connection<'_> {
                 if let Some(enabled) =
                     crate::get_control_permission(control_permissions.permissions, permission)
                 {
-                    return enabled;
+                    // Meu PC Casa: o servidor pode negar um recurso, nunca religar.
+                    if !enabled || !crate::common::is_meu_pc_casa() {
+                        return enabled;
+                    }
                 }
             }
         }
@@ -3300,6 +3303,10 @@ impl Connection<'_> {
                 }
             }
         } else if let Some(message::Union::SwitchSidesResponse(_s)) = msg.union {
+            // Meu PC Casa: a troca de lados entraria sem a senha e sem o código.
+            if crate::common::is_meu_pc_casa() {
+                return false;
+            }
             #[cfg(feature = "flutter")]
             #[cfg(not(any(target_os = "android", target_os = "ios")))]
             if let Some(lr) = _s.lr.clone().take() {
@@ -4159,7 +4166,9 @@ impl Connection<'_> {
                     }
                     #[cfg(feature = "flutter")]
                     #[cfg(not(any(target_os = "android", target_os = "ios")))]
-                    Some(misc::Union::SwitchSidesRequest(s)) => {
+                    Some(misc::Union::SwitchSidesRequest(s))
+                        if !crate::common::is_meu_pc_casa() =>
+                    {
                         if let Ok(uuid) = uuid::Uuid::from_slice(&s.uuid.to_vec()[..]) {
                             if crate::server::insert_pending_switch_sides_uuid(
                                 self.lr.my_id.clone(),

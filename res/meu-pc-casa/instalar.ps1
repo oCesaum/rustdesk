@@ -26,6 +26,7 @@ function Read-Codigo($codigo) {
 function Get-Opcao($opcao) { (& $exe --option $opcao | Out-String).Trim() }
 
 try {
+    if ($PSScriptRoot -eq $destino) { throw 'Abra o instalador na pasta que veio da compilação, e não na pasta instalada.' }
     $servidor = if ($CodigoServidor) { Read-Codigo $CodigoServidor }
     if ($servidor -and (-not $servidor.host -or -not $servidor.key)) { throw 'O código do servidor está incompleto.' }
     if (-not (Test-Path -LiteralPath (Join-Path $PSScriptRoot "$nome.exe"))) { throw "Falta o arquivo $nome.exe nesta pasta." }
@@ -38,12 +39,12 @@ try {
     }
     # Só encerra processos que rodam da pasta do próprio Meu PC Casa.
     Get-Process -Name $nome -ErrorAction SilentlyContinue |
-        Where-Object { $_.Path -eq $exe } | Stop-Process -Force
+        Where-Object { $_.Path -eq $exe } | Stop-Process -Force -ErrorAction SilentlyContinue
     Start-Sleep -Seconds 1
 
     Write-Passo 'Copiando os arquivos.'
     New-Item -ItemType Directory -Force -Path $destino | Out-Null
-    Get-ChildItem -LiteralPath $PSScriptRoot -Exclude 'instalar.ps1' |
+    Get-ChildItem -LiteralPath $PSScriptRoot | Where-Object { $_.Name -ne 'instalar.ps1' } |
         Copy-Item -Destination $destino -Recurse -Force
 
     if (-not (Get-Service -Name $nome -ErrorAction SilentlyContinue)) {
@@ -55,7 +56,9 @@ try {
     & "$env:SystemRoot\System32\sc.exe" failure $nome reset= 86400 actions= restart/5000/restart/5000/restart/5000 | Out-Null
 
     New-Item -Path $chave -Force | Out-Null
-    $desinstalar = "powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$destino\desinstalar.ps1`""
+    # Pede a permissão de administrador, que o botão "Desinstalar" do Windows não pede sozinho.
+    $desinstalar = 'powershell.exe -NoProfile -Command "Start-Process powershell.exe -Verb RunAs -ArgumentList ' +
+        "'-NoProfile -ExecutionPolicy Bypass -File \`"$destino\desinstalar.ps1\`"'`""
     foreach ($item in @{ DisplayName = $nome; Publisher = 'Meu PC (versão modificada do RustDesk)'
             InstallLocation = $destino; DisplayIcon = $exe; UninstallString = $desinstalar }.GetEnumerator()) {
         Set-ItemProperty -Path $chave -Name $item.Key -Value $item.Value
@@ -86,5 +89,9 @@ try {
 }
 catch {
     Write-Passo "FALHOU: $($_.Exception.Message)"
+    # Não deixa parada uma versão que já estava instalada.
+    if (Get-Service -Name $nome -ErrorAction SilentlyContinue) {
+        Start-Service -Name $nome -ErrorAction SilentlyContinue
+    }
     exit 1
 }

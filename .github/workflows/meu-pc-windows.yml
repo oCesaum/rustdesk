@@ -1,10 +1,8 @@
 # Compilação do fork meu-pc: só Windows x64. Copiada de flutter-build.yml (1.5.5).
 name: Meu PC (Windows x64)
 
+# Só compila quando alguém pede: cada compilação usa cerca de 35 minutos do GitHub Actions.
 on:
-  push:
-    branches: [meu-pc, base-1.5.5]
-    paths-ignore: ["docs/**", "**.md"]
   workflow_dispatch:
 
 permissions:
