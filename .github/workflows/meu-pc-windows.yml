@@ -304,9 +304,27 @@ jobs:
           mkdir -p ./SignOutput
           mv ./target/release/rustdesk-portable-packer.exe ./SignOutput/MeuPC.exe
 
+      # Mesmo programa, com o papel de quem recebe conexões: o nome do .exe escolhe o papel.
+      # Sai em pasta, sem os drivers e sem as peças que dividiria com um RustDesk oficial.
+      - name: Montar o Meu PC Casa
+        shell: bash
+        run: |
+          cp -r ./rustdesk ./casa
+          mv "./casa/meu pc.exe" "./casa/Meu PC Casa.exe"
+          rm -rf ./casa/usbmmidd_v2 ./casa/drivers ./casa/printer_driver_adapter.dll ./casa/WindowInjection.dll
+          cp ./res/meu-pc-casa/*.ps1 ./LICENCE ./casa/
+          ls -la ./casa
+
       - name: Upload exe
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: meu-pc-windows-x64
           path: ./SignOutput/*.exe
+          if-no-files-found: error
+
+      - name: Upload Meu PC Casa
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: meu-pc-casa-windows-x64
+          path: ./casa/
           if-no-files-found: error

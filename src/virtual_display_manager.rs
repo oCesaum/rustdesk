@@ -26,7 +26,8 @@ pub fn get_cur_device_string() -> &'static str {
 pub fn is_virtual_display_supported() -> bool {
     #[cfg(target_os = "windows")]
     {
-        is_windows_version_or_greater(10, 0, 19041, 0, 0)
+        // Meu PC Casa: o driver de tela virtual é do RustDesk oficial.
+        !crate::common::is_meu_pc_casa() && is_windows_version_or_greater(10, 0, 19041, 0, 0)
     }
     #[cfg(not(target_os = "windows"))]
     {
@@ -44,7 +45,7 @@ pub fn plug_in_headless() -> ResultType<()> {
 
 pub fn get_platform_additions() -> serde_json::Map<String, serde_json::Value> {
     let mut map = serde_json::Map::new();
-    if !crate::platform::windows::is_self_service_running() {
+    if !crate::platform::windows::is_self_service_running() || crate::common::is_meu_pc_casa() {
         return map;
     }
     map.insert("idd_impl".into(), serde_json::json!(IDD_IMPL));
@@ -122,6 +123,9 @@ pub fn plug_out_monitor_indices(
 }
 
 pub fn reset_all() -> ResultType<()> {
+    if crate::common::is_meu_pc_casa() {
+        return Ok(());
+    }
     match IDD_IMPL {
         IDD_IMPL_RUSTDESK => rustdesk_idd::reset_all(),
         IDD_IMPL_AMYUNI => amyuni_idd::reset_all(),

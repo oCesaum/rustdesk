@@ -665,9 +665,7 @@ class _DesktopTabState extends State<DesktopTab>
                         Offstage(
                             offstage: !showTitle && !barraMeuPc,
                             child: Text(
-                              barraMeuPc
-                                  ? bind.mainGetAppNameSync()
-                                  : "RustDesk",
+                              bind.mainGetAppNameSync(),
                               style: const TextStyle(fontSize: 13),
                             ).marginOnly(left: barraMeuPc ? 9 : 2))
                       ]).marginOnly(

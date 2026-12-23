@@ -2515,9 +2515,82 @@ pub fn rustdesk_interval(i: Interval) -> ThrottledInterval {
     ThrottledInterval::new(i)
 }
 
+/// Nome do app que fica no PC e só recebe conexões. O nome separa o serviço, a pasta, as
+/// configurações e os canais internos dos de um RustDesk oficial no mesmo computador.
+const MEU_PC_CASA: &str = "Meu PC Casa";
+
+/// O mesmo programa tem dois papéis; o nome do .exe escolhe qual.
+fn is_exe_meu_pc_casa() -> bool {
+    std::env::current_exe().map_or(false, |x| {
+        x.file_stem()
+            .map_or(false, |x| x.eq_ignore_ascii_case(MEU_PC_CASA))
+    })
+}
+
+/// Comandos de fábrica que mexem em driver, impressora e processo comuns ao RustDesk oficial.
+/// O Meu PC Casa entra e sai do PC só por instalar.ps1 e desinstalar.ps1.
+pub fn is_blocked_on_meu_pc_casa(arg: &str) -> bool {
+    is_meu_pc_casa()
+        && ["--install", "--uninstall", "--after-install", "--before-uninstall", "--silent-install"]
+            .iter()
+            .any(|x| arg.starts_with(x))
+}
+
+#[inline]
+pub fn is_meu_pc_casa() -> bool {
+    get_app_name() == MEU_PC_CASA
+}
+
+/// O ID vem da placa de rede e é igual ao do RustDesk oficial do mesmo PC. Registrar os dois
+/// no servidor público derrubaria o oficial, então o Meu PC Casa só usa servidor próprio.
+pub fn can_register_on(servers: &[String]) -> bool {
+    !is_meu_pc_casa() || (!servers.is_empty() && !servers.iter().any(|x| is_public(x)))
+}
+
+/// Regras fixas do Meu PC Casa: só recebe conexões, só com senha permanente e código do
+/// celular, e sem os recursos que dividiria com um RustDesk oficial instalado.
+fn apply_meu_pc_casa_settings() {
+    *config::APP_NAME.write().unwrap() = MEU_PC_CASA.to_owned();
+    let mut hard = config::HARD_SETTINGS.write().unwrap();
+    for (k, v) in [
+        ("conn-type", "incoming"),
+        ("disable-installation", "Y"),
+        ("disable-ab", "Y"),
+        ("disable-account", "Y"),
+    ] {
+        hard.insert(k.to_owned(), v.to_owned());
+    }
+    let mut builtin = config::BUILTIN_SETTINGS.write().unwrap();
+    for k in [keys::OPTION_DISABLE_CHANGE_ID, keys::OPTION_HIDE_STOP_SERVICE] {
+        builtin.insert(k.to_owned(), "Y".to_owned());
+    }
+    let mut settings = config::OVERWRITE_SETTINGS.write().unwrap();
+    for (k, v) in [
+        (keys::OPTION_APPROVE_MODE, "password"),
+        (keys::OPTION_VERIFICATION_METHOD, "use-permanent-password"),
+        // "full" ligaria de novo tudo o que está desligado abaixo.
+        (keys::OPTION_ACCESS_MODE, "custom"),
+        (keys::OPTION_ENABLE_TRUSTED_DEVICES, "N"),
+        (keys::OPTION_ALLOW_REMOTE_CONFIG_MODIFICATION, "N"),
+        (keys::OPTION_ALLOW_AUTO_UPDATE, "N"),
+        (keys::OPTION_DIRECT_SERVER, "N"),
+        (keys::OPTION_ENABLE_LAN_DISCOVERY, "N"),
+        (keys::OPTION_ENABLE_PRIVACY_MODE, "N"),
+        (keys::OPTION_ENABLE_REMOTE_PRINTER, "N"),
+        (keys::OPTION_ENABLE_CAMERA, "N"),
+        (keys::OPTION_ENABLE_TERMINAL, "N"),
+        (keys::OPTION_ENABLE_TUNNEL, "N"),
+    ] {
+        settings.insert(k.to_owned(), v.to_owned());
+    }
+}
+
 /// Regras fixas do Meu PC: app só de saída (ninguém controla este computador), sem
 /// instalação e sem a opção de gravar a senha do Windows remoto.
 fn apply_meu_pc_settings() {
+    if is_exe_meu_pc_casa() {
+        return apply_meu_pc_casa_settings();
+    }
     *config::APP_NAME.write().unwrap() = "Meu PC".to_owned();
     let mut hard = config::HARD_SETTINGS.write().unwrap();
     for (k, v) in [

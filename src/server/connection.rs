@@ -810,7 +810,8 @@ impl Connection<'_> {
                 }
                 Some(data) = rx_from_cm.recv() => {
                     match data {
-                        ipc::Data::Authorize => {
+                        // Meu PC Casa: um clique no PC não substitui a senha e o código.
+                        ipc::Data::Authorize if !crate::common::is_meu_pc_casa() => {
                             conn.set_conn_audit_primary_auth(ConnAuditPrimaryAuth::Click);
                             conn.trusted_device = None;
                             conn.require_2fa.take();
@@ -3057,6 +3058,14 @@ impl Connection<'_> {
             self.trusted_device = None;
             if !self.authorized {
                 self.require_2fa = crate::auth_2fa::get_2fa(None);
+                // Meu PC Casa: sem o código do celular configurado, ninguém entra.
+                if self.require_2fa.is_none() && crate::common::is_meu_pc_casa() {
+                    self.send_login_error_before_close(
+                        "Configure o código de 6 dígitos no PC antes de conectar.",
+                    )
+                    .await;
+                    return false;
+                }
             }
             self.handle_login_request_without_validation(&lr).await;
             if self.authorized {
@@ -4947,6 +4956,9 @@ impl Connection<'_> {
 
     #[cfg(windows)]
     async fn toggle_virtual_display(&mut self, t: ToggleVirtualDisplay) {
+        if crate::common::is_meu_pc_casa() {
+            return;
+        }
         let make_msg = |text: String| {
             let mut msg_out = Message::new();
             let res = MessageBox {

@@ -161,6 +161,9 @@ pub fn core_main() -> Option<CoreMainAction> {
         flutter_args.retain(|arg| arg != "--install");
     }
     if args.len() > 0 {
+        if crate::common::is_blocked_on_meu_pc_casa(&args[0]) {
+            return None;
+        }
         if args[0] == "--version" {
             println!("{}", crate::VERSION);
             return None;

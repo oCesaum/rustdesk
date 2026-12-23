@@ -313,6 +313,10 @@ impl RendezvousMediator {
     }
 
     pub async fn start_all() {
+        // Meu PC Casa: sem servidor próprio configurado, não fala com nenhum servidor.
+        while !crate::common::can_register_on(&Config::get_rendezvous_servers()) {
+            sleep(1.).await;
+        }
         crate::test_nat_type();
         if config::is_outgoing_only() {
             loop {
@@ -336,7 +340,9 @@ impl RendezvousMediator {
         #[cfg(target_os = "android")]
         let start_lan_listening = true;
         #[cfg(not(any(target_os = "android", target_os = "ios")))]
-        let start_lan_listening = crate::platform::is_installed();
+        // Meu PC Casa: a porta da busca na rede local fica para o RustDesk oficial.
+        let start_lan_listening =
+            crate::platform::is_installed() && !crate::common::is_meu_pc_casa();
         if start_lan_listening {
             std::thread::spawn(move || {
                 allow_err!(super::lan::start_listening());
@@ -348,11 +354,12 @@ impl RendezvousMediator {
             let timeout = Arc::new(RwLock::new(CONNECT_TIMEOUT));
             let conn_start_time = Instant::now();
             *SOLVING_PK_MISMATCH.lock().await = "".to_owned();
+            let servers = Config::get_rendezvous_servers();
             if !config::option2bool("stop-service", &Config::get_option("stop-service"))
                 && !crate::platform::installing_service()
+                && crate::common::can_register_on(&servers)
             {
                 let mut futs = Vec::new();
-                let servers = Config::get_rendezvous_servers();
                 SHOULD_EXIT.store(false, Ordering::SeqCst);
                 MANUAL_RESTARTED.store(false, Ordering::SeqCst);
                 for host in servers.clone() {
